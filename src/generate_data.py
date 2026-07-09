@@ -44,7 +44,13 @@ def _base_transactions(n: int) -> pd.DataFrame:
 
 
 def _inject_fraud(df: pd.DataFrame, fraud_rate: float) -> pd.DataFrame:
-    """Flip a small fraction to fraud and shift their features realistically."""
+    """Flip a small fraction to fraud and shift their features realistically.
+
+    Fraud is deliberately made HARD to detect: shifts are modest and overlap
+    heavily with legitimate behavior, plus some fraud is 'stealthy' (looks
+    normal) and some legit transactions look suspicious. This mirrors real
+    fraud where perfect separation is impossible.
+    """
     n = len(df)
     n_fraud = int(n * fraud_rate)
     fraud_idx = RNG.choice(n, n_fraud, replace=False)
@@ -52,16 +58,31 @@ def _inject_fraud(df: pd.DataFrame, fraud_rate: float) -> pd.DataFrame:
     label[fraud_idx] = 1
 
     f = df.index.isin(fraud_idx)
-    # fraud tends to: larger amounts, odd hours, high velocity, foreign,
-    # card-not-present, new merchant, far from home — but with noise/overlap
-    df.loc[f, "amount"] *= RNG.uniform(2.0, 8.0, f.sum())
-    df.loc[f, "hour"] = RNG.choice([0, 1, 2, 3, 4, 23], f.sum())
-    df.loc[f, "txn_velocity_1h"] += RNG.poisson(4, f.sum())
-    df.loc[f, "card_present"] = RNG.choice([0, 1], f.sum(), p=[0.85, 0.15])
-    df.loc[f, "merchant_age_days"] = RNG.integers(0, 30, f.sum())
-    df.loc[f, "distance_from_home_km"] += RNG.uniform(100, 3000, f.sum())
-    foreign = RNG.choice(["MX", "IN", "NG", "UK"], f.sum())
-    df.loc[f, "country"] = foreign
+    nf = f.sum()
+
+    # ~85% of fraud shows signals; ~15% is "stealthy" (harder to catch).
+    # Signals are moderate and overlap legit, so the task stays realistic
+    # (not perfectly separable) but a good model reaches ~0.90+ AUC.
+    strong = RNG.random(nf) < 0.85
+    fi = np.where(f)[0]
+    strong_idx = fi[strong]
+
+    # amount bump (overlaps legit high spenders)
+    df.loc[strong_idx, "amount"] *= RNG.uniform(1.8, 5.0, len(strong_idx))
+    # odd hours often
+    odd = strong_idx[RNG.random(len(strong_idx)) < 0.75]
+    df.loc[odd, "hour"] = RNG.choice([0, 1, 2, 3, 4, 23], len(odd))
+    # velocity bump
+    df.loc[strong_idx, "txn_velocity_1h"] += RNG.poisson(4, len(strong_idx))
+    # card-not-present more likely
+    df.loc[strong_idx, "card_present"] = RNG.choice([0, 1], len(strong_idx), p=[0.75, 0.25])
+    # newer merchant often
+    newm = strong_idx[RNG.random(len(strong_idx)) < 0.7]
+    df.loc[newm, "merchant_age_days"] = RNG.integers(0, 60, len(newm))
+    # distance bump
+    df.loc[strong_idx, "distance_from_home_km"] += RNG.uniform(80, 2000, len(strong_idx))
+    foreign = strong_idx[RNG.random(len(strong_idx)) < 0.55]
+    df.loc[foreign, "country"] = RNG.choice(["MX", "IN", "NG", "UK"], len(foreign))
 
     df["is_fraud"] = label
     return df
