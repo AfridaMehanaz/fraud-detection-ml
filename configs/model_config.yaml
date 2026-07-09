@@ -1,0 +1,23 @@
+# Training + serving configuration
+data:
+  rows: 200000
+  fraud_rate: 0.003
+  path: data/transactions.csv
+
+model:
+  n_estimators: 300
+  max_depth: 6
+  learning_rate: 0.08
+  subsample: 0.9
+  colsample_bytree: 0.9
+
+imbalance:
+  smote_sampling_strategy: 0.1
+  scale_pos_weight_factor: 0.3
+
+threshold:
+  min_precision: 0.50
+
+drift:
+  psi_monitor: 0.10
+  psi_retrain: 0.25
