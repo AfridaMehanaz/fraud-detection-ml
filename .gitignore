@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.env
+.pytest_cache/
+.venv/
+venv/
+.DS_Store
+data/*.csv
+models/*.pkl
+models/*.json
+*.log
+mlruns/
